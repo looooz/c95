@@ -56,7 +56,7 @@ export const exportAsHtml = (
         lineContent += `<span style="color:${color}">${escapeHtml(char)}</span>`;
       }
     }
-    bodyContent += `<div>${lineContent}</div>`;
+    bodyContent += `<div style="white-space:pre;">${lineContent}</div>`;
   }
 
   const html = `<!DOCTYPE html>
@@ -66,22 +66,35 @@ export const exportAsHtml = (
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ASCII Art</title>
   <style>
-    * { margin: 0; padding: 0; }
-    body {
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
       background-color: ${bgColor};
-      font-family: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+      font-family: 'JetBrains Mono', 'Fira Code', Consolas, 'Courier New', monospace;
       font-size: 12px;
       line-height: 1.2;
+      letter-spacing: 0;
       padding: 20px;
-      white-space: pre;
+      min-height: 100vh;
+      overflow-x: auto;
     }
-    div {
+    #art {
+      display: inline-block;
       white-space: pre;
+      font-family: 'JetBrains Mono', 'Fira Code', Consolas, 'Courier New', monospace;
+      font-size: 12px;
+      line-height: 1.2;
+      letter-spacing: 0;
+    }
+    #art > div {
+      white-space: pre;
+      display: block;
     }
   </style>
 </head>
 <body>
+  <div id="art">
 ${bodyContent}
+  </div>
 </body>
 </html>`;
 
@@ -256,7 +269,7 @@ export const exportGifAsAnimatedHtml = (
   });
 
   const firstFrame = framesData[0];
-  const firstFrameHtml = firstFrame.map((line) => `<div>${line}</div>`).join('\n');
+  const firstFrameHtml = firstFrame.map((line) => `<div style="white-space:pre;">${line}</div>`).join('\n    ');
 
   const html = `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -265,25 +278,32 @@ export const exportGifAsAnimatedHtml = (
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ASCII Animation</title>
   <style>
-    * { margin: 0; padding: 0; }
-    body {
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
       background-color: ${bgColor};
-      font-family: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+      font-family: 'JetBrains Mono', 'Fira Code', Consolas, 'Courier New', monospace;
       font-size: 12px;
       line-height: 1.2;
+      letter-spacing: 0;
       padding: 20px;
+      min-height: 100vh;
       display: flex;
       justify-content: center;
-      align-items: center;
-      min-height: 100vh;
-      box-sizing: border-box;
+      align-items: flex-start;
+      overflow-x: auto;
     }
     #animation {
+      display: inline-block;
       white-space: pre;
-      position: relative;
+      font-family: 'JetBrains Mono', 'Fira Code', Consolas, 'Courier New', monospace;
+      font-size: 12px;
+      line-height: 1.2;
+      letter-spacing: 0;
+      flex-shrink: 0;
     }
     #animation > div {
       white-space: pre;
+      display: block;
     }
   </style>
 </head>
@@ -299,7 +319,7 @@ export const exportGifAsAnimatedHtml = (
     setInterval(() => {
       current = (current + 1) % frames.length;
       const frame = frames[current];
-      container.innerHTML = frame.map(line => '<div>' + line + '</div>').join('\\n');
+      container.innerHTML = frame.map(line => '<div style="white-space:pre;">' + line + '</div>').join('\\n');
     }, interval);
   </script>
 </body>
@@ -399,30 +419,63 @@ export const exportGifAsWebm = async (
   const ctx = canvas.getContext('2d')!;
 
   const stream = canvas.captureStream(fps);
-  const mediaRecorder = new MediaRecorder(stream, {
-    mimeType: 'video/webm;codecs=vp9',
-  });
+
+  const mimeCandidates = [
+    'video/webm;codecs=vp9',
+    'video/webm;codecs=vp8',
+    'video/webm',
+  ];
+  let selectedMime = '';
+  for (const mime of mimeCandidates) {
+    if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(mime)) {
+      selectedMime = mime;
+      break;
+    }
+  }
+
+  if (typeof MediaRecorder === 'undefined') {
+    throw new Error('当前浏览器不支持 MediaRecorder API，无法导出 WebM 视频');
+  }
+
+  if (!selectedMime) {
+    throw new Error('当前浏览器不支持 WebM 视频编码');
+  }
+
+  const mediaRecorder = new MediaRecorder(stream, selectedMime ? { mimeType: selectedMime } : undefined);
 
   const chunks: Blob[] = [];
   mediaRecorder.ondataavailable = (e) => {
     if (e.data.size > 0) chunks.push(e.data);
   };
 
-  const stopped = new Promise<void>((resolve) => {
+  const stopped = new Promise<void>((resolve, reject) => {
     mediaRecorder.onstop = () => resolve();
+    mediaRecorder.onerror = (e) => reject(e);
+  });
+
+  const errPromise = new Promise<void>((_, reject) => {
+    mediaRecorder.onerror = (e) => reject(new Error('录制出错'));
   });
 
   mediaRecorder.start();
 
-  const interval = 1000 / Math.max(1, fps);
+  const frameDelay = Math.max(33, Math.round(1000 / Math.max(1, fps)));
   for (let i = 0; i < validFrames.length; i++) {
+    if (mediaRecorder.state === 'inactive') break;
     const frameCanvas = renderAsciiToCanvas(validFrames[i].asciiResult!, params);
     ctx.drawImage(frameCanvas, 0, 0);
-    await new Promise((r) => setTimeout(r, interval));
+    await Promise.race([
+      new Promise((r) => setTimeout(r, frameDelay)),
+      errPromise,
+    ]);
   }
 
   mediaRecorder.stop();
   await stopped;
+
+  if (chunks.length === 0) {
+    throw new Error('视频录制失败，未产生任何数据');
+  }
 
   const blob = new Blob(chunks, { type: 'video/webm' });
   downloadFile(blob, filename, 'video/webm');

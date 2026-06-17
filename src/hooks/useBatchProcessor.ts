@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import type { BatchItem, BatchProgress, ConvertParams } from '@/types';
 import { convertImageToAscii, loadImageToCanvas } from '@/utils/asciiConverter';
 
@@ -47,10 +47,15 @@ export const useBatchProcessor = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const cancelRef = useRef(false);
   const processIdRef = useRef(0);
+  const itemsRef = useRef<BatchItem[]>([]);
 
-  if (typeof document !== 'undefined' && !canvasRef.current) {
-    canvasRef.current = document.createElement('canvas');
-  }
+  itemsRef.current = items;
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      canvasRef.current = document.createElement('canvas');
+    }
+  }, []);
 
   const addFiles = useCallback(
     async (files: File[]): Promise<{ added: number; skipped: number; errors: string[] }> => {
@@ -59,7 +64,8 @@ export const useBatchProcessor = () => {
       let added = 0;
       let skipped = 0;
 
-      const remainingSlots = MAX_BATCH_ITEMS - items.length;
+      const currentCount = itemsRef.current.length;
+      const remainingSlots = MAX_BATCH_ITEMS - currentCount;
       if (remainingSlots <= 0) {
         setError(`最多只能上传 ${MAX_BATCH_ITEMS} 张图片`);
         return { added: 0, skipped: files.length, errors: [`最多只能上传 ${MAX_BATCH_ITEMS} 张图片`] };
@@ -104,7 +110,7 @@ export const useBatchProcessor = () => {
 
       return { added, skipped, errors };
     },
-    [items.length]
+    []
   );
 
   const removeItem = useCallback((id: string) => {
@@ -127,15 +133,22 @@ export const useBatchProcessor = () => {
 
   const processAll = useCallback(
     async (params: ConvertParams): Promise<{ success: number; failed: number }> => {
-      if (!canvasRef.current) return { success: 0, failed: 0 };
-      if (items.length === 0) return { success: 0, failed: 0 };
+      const snapshot = itemsRef.current;
+
+      if (snapshot.length === 0) {
+        return { success: 0, failed: 0 };
+      }
+
+      if (!canvasRef.current) {
+        canvasRef.current = document.createElement('canvas');
+      }
 
       const currentProcessId = ++processIdRef.current;
       cancelRef.current = false;
       setIsProcessing(true);
       setError(null);
 
-      const total = items.length;
+      const total = snapshot.length;
       let completed = 0;
       let failed = 0;
 
@@ -152,8 +165,10 @@ export const useBatchProcessor = () => {
       for (let i = 0; i < total; i++) {
         if (cancelRef.current || processIdRef.current !== currentProcessId) break;
 
-        const itemId = items[i].id;
-        setItems((prev) => prev.map((item, idx) => (idx === i ? { ...item, status: 'processing' } : item)));
+        const item = snapshot[i];
+        const itemId = item.id;
+
+        setItems((prev) => prev.map((p) => (p.id === itemId ? { ...p, status: 'processing' } : p)));
         setProgress({
           total,
           completed,
@@ -164,20 +179,20 @@ export const useBatchProcessor = () => {
 
         try {
           if (!canvasRef.current) throw new Error('Canvas不可用');
-          const imageData = await loadImageToCanvas(items[i].dataUrl, canvasRef.current);
+          const imageData = await loadImageToCanvas(item.dataUrl, canvasRef.current);
           const result = convertImageToAscii(imageData, params);
 
           setItems((prev) =>
-            prev.map((item) =>
-              item.id === itemId ? { ...item, status: 'completed', result } : item
+            prev.map((p) =>
+              p.id === itemId ? { ...p, status: 'completed', result } : p
             )
           );
           completed++;
         } catch (err) {
           const message = err instanceof Error ? err.message : '转换失败';
           setItems((prev) =>
-            prev.map((item) =>
-              item.id === itemId ? { ...item, status: 'error', error: message } : item
+            prev.map((p) =>
+              p.id === itemId ? { ...p, status: 'error', error: message } : p
             )
           );
           failed++;
@@ -188,19 +203,21 @@ export const useBatchProcessor = () => {
         }
       }
 
-      setProgress({
-        total,
-        completed,
-        failed,
-        currentIndex: total - 1,
-        percentage: 100,
-      });
-      setIsProcessing(false);
+      if (processIdRef.current === currentProcessId) {
+        setProgress({
+          total,
+          completed,
+          failed,
+          currentIndex: total - 1,
+          percentage: 100,
+        });
+        setIsProcessing(false);
+      }
       cancelRef.current = false;
 
       return { success: completed, failed };
     },
-    [items]
+    []
   );
 
   const cancelProcessing = useCallback(() => {

@@ -30,7 +30,7 @@ import type {
   ConvertResult,
   WorkMode,
 } from '@/types';
-import { Play, Loader2, RefreshCw, XCircle, Download, FileText, Archive, Video } from 'lucide-react';
+import { Play, Loader2, RefreshCw, XCircle, Download, FileText, Archive, Video, AlertCircle } from 'lucide-react';
 
 const DEFAULT_PARAMS: ConvertParams = {
   charset: '',
@@ -78,6 +78,7 @@ export const Home = () => {
   const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null);
   const [gifExportLoading, setGifExportLoading] = useState<string | null>(null);
   const [batchExportLoading, setBatchExportLoading] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const paramsRef = useRef(params);
   paramsRef.current = params;
@@ -191,6 +192,7 @@ export const Home = () => {
   const handleGifFile = useCallback(
     (file: File) => {
       lastGifConvertParamsHashRef.current = null;
+      setExportError(null);
       handleGifUpload(file, gifParams.maxFrames);
     },
     [handleGifUpload, gifParams.maxFrames]
@@ -247,6 +249,7 @@ export const Home = () => {
   const handleGifExport = async (type: 'txt' | 'html' | 'pngzip' | 'webm') => {
     if (!gifData || !allFramesConverted) return;
     setGifExportLoading(type);
+    setExportError(null);
     try {
       switch (type) {
         case 'txt':
@@ -262,6 +265,10 @@ export const Home = () => {
           await exportGifAsWebm(gifData.frames, params, effectiveGifFps);
           break;
       }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '导出失败';
+      setExportError(msg);
+      console.error('GIF导出错误:', err);
     } finally {
       setTimeout(() => setGifExportLoading(null), 500);
     }
@@ -379,6 +386,12 @@ export const Home = () => {
                       <Download className="w-5 h-5 text-terminal-text" />
                       <h2 className="text-sm font-semibold text-terminal-text font-mono">导出</h2>
                     </div>
+                    {exportError && (
+                      <div className="p-2.5 rounded border border-red-500/50 bg-red-500/10 text-red-400 text-xs font-mono flex items-start gap-2">
+                        <AlertCircle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
+                        <span>{exportError}</span>
+                      </div>
+                    )}
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         onClick={() => handleGifExport('txt')}
