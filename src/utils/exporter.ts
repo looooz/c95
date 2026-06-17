@@ -1,4 +1,5 @@
-import type { ConvertResult, ConvertParams } from '@/types';
+import JSZip from 'jszip';
+import type { ConvertResult, ConvertParams, GifFrame, BatchItem } from '@/types';
 
 const escapeHtml = (char: string): string => {
   switch (char) {
@@ -163,3 +164,267 @@ export const copyToClipboard = async (text: string): Promise<boolean> => {
     return success;
   }
 };
+
+const renderAsciiToCanvas = (
+  result: ConvertResult,
+  params: ConvertParams,
+  fontSize: number = 12
+): HTMLCanvasElement => {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d')!;
+
+  const lineHeight = fontSize * 1.2;
+  const charWidth = fontSize * 0.6;
+  const padding = 20;
+
+  const lines = result.ascii.split('\n');
+  const maxWidth = lines.length > 0 ? Math.max(...lines.map((l) => l.length), 1) : 1;
+
+  canvas.width = Math.max(1, Math.floor(maxWidth * charWidth + padding * 2));
+  canvas.height = Math.max(1, Math.floor(lines.length * lineHeight + padding * 2));
+
+  ctx.fillStyle = params.invert ? '#ffffff' : '#0a0a0f';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.font = `${fontSize}px Consolas, monospace`;
+  ctx.textBaseline = 'top';
+
+  const defaultColor = params.colorMode === 'bw'
+    ? (params.invert ? '#000000' : '#ffffff')
+    : '#00ff88';
+
+  for (let y = 0; y < lines.length; y++) {
+    for (let x = 0; x < lines[y].length; x++) {
+      const char = lines[y][x];
+      if (char === ' ') continue;
+      const color = result.colors[y]?.[x] || defaultColor;
+      ctx.fillStyle = color;
+      ctx.fillText(char, padding + x * charWidth, padding + y * lineHeight);
+    }
+  }
+
+  return canvas;
+};
+
+export const exportGifFramesAsTxt = (
+  frames: GifFrame[],
+  filename: string = 'ascii-animation.txt'
+) => {
+  const asciiFrames = frames
+    .filter((f) => f.asciiResult)
+    .map((f) => f.asciiResult!.ascii);
+
+  const separator = '\n\n' + '='.repeat(80) + '\n\n';
+  const content = asciiFrames.join(separator);
+
+  downloadFile(content, filename, 'text/plain');
+};
+
+export const exportGifAsAnimatedHtml = (
+  frames: GifFrame[],
+  params: ConvertParams,
+  fps: number,
+  filename: string = 'ascii-animation.html'
+) => {
+  const validFrames = frames.filter((f) => f.asciiResult);
+  if (validFrames.length === 0) return;
+
+  const bgColor = params.invert ? '#ffffff' : '#0a0a0f';
+  const defaultColor = params.colorMode === 'bw'
+    ? (params.invert ? '#000000' : '#ffffff')
+    : '#00ff88';
+  const interval = Math.round(1000 / Math.max(1, fps));
+
+  const framesData = validFrames.map((frame) => {
+    const result = frame.asciiResult!;
+    const lines = result.ascii.split('\n');
+    const frameContent: string[] = [];
+    for (let y = 0; y < lines.length; y++) {
+      let lineContent = '';
+      for (let x = 0; x < lines[y].length; x++) {
+        const char = lines[y][x];
+        const color = result.colors[y]?.[x] || defaultColor;
+        if (char === ' ') {
+          lineContent += '&nbsp;';
+        } else {
+          lineContent += `<span style="color:${color}">${escapeHtml(char)}</span>`;
+        }
+      }
+      frameContent.push(lineContent);
+    }
+    return frameContent;
+  });
+
+  const firstFrame = framesData[0];
+  const firstFrameHtml = firstFrame.map((line) => `<div>${line}</div>`).join('\n');
+
+  const html = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASCII Animation</title>
+  <style>
+    * { margin: 0; padding: 0; }
+    body {
+      background-color: ${bgColor};
+      font-family: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.2;
+      padding: 20px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      box-sizing: border-box;
+    }
+    #animation {
+      white-space: pre;
+      position: relative;
+    }
+    #animation > div {
+      white-space: pre;
+    }
+  </style>
+</head>
+<body>
+  <div id="animation">
+    ${firstFrameHtml}
+  </div>
+  <script>
+    const frames = ${JSON.stringify(framesData)};
+    const interval = ${interval};
+    let current = 0;
+    const container = document.getElementById('animation');
+    setInterval(() => {
+      current = (current + 1) % frames.length;
+      const frame = frames[current];
+      container.innerHTML = frame.map(line => '<div>' + line + '</div>').join('\\n');
+    }, interval);
+  </script>
+</body>
+</html>`;
+
+  downloadFile(html, filename, 'text/html');
+};
+
+export const exportGifAsPngZip = async (
+  frames: GifFrame[],
+  params: ConvertParams,
+  filename: string = 'ascii-animation-pngs.zip'
+): Promise<void> => {
+  const validFrames = frames.filter((f) => f.asciiResult);
+  if (validFrames.length === 0) return;
+
+  const zip = new JSZip();
+  const folder = zip.folder('frames') || zip;
+
+  for (let i = 0; i < validFrames.length; i++) {
+    const frame = validFrames[i];
+    const canvas = renderAsciiToCanvas(frame.asciiResult!, params);
+    const blob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob(resolve, 'image/png');
+    });
+    if (blob) {
+      const frameNum = String(i + 1).padStart(4, '0');
+      folder.file(`frame-${frameNum}.png`, blob);
+    }
+  }
+
+  const content = await zip.generateAsync({ type: 'blob' });
+  downloadFile(content, filename, 'application/zip');
+};
+
+export const exportBatchAsZip = async (
+  items: BatchItem[],
+  params: ConvertParams,
+  filename: string = 'ascii-batch.zip'
+): Promise<void> => {
+  const completed = items.filter((i) => i.status === 'completed' && i.result);
+  if (completed.length === 0) return;
+
+  const zip = new JSZip();
+
+  for (const item of completed) {
+    const baseName = item.file.name.replace(/\.[^/.]+$/, '');
+    const safeName = baseName.replace(/[^\w\-]/g, '_');
+
+    if (item.result) {
+      zip.file(`${safeName}.txt`, item.result.ascii);
+
+      const canvas = renderAsciiToCanvas(item.result, params);
+      const blob = await new Promise<Blob | null>((resolve) => {
+        canvas.toBlob(resolve, 'image/png');
+      });
+      if (blob) {
+        zip.file(`${safeName}.png`, blob);
+      }
+    }
+  }
+
+  const content = await zip.generateAsync({ type: 'blob' });
+  downloadFile(content, filename, 'application/zip');
+};
+
+export const exportBatchAsTxt = (
+  items: BatchItem[],
+  filename: string = 'ascii-batch.txt'
+) => {
+  const completed = items.filter((i) => i.status === 'completed' && i.result);
+  if (completed.length === 0) return;
+
+  const separator = '\n\n' + '='.repeat(80) + '\n\n';
+  const sections = completed.map((item) => {
+    const header = `# ${item.file.name}\n`;
+    return header + item.result!.ascii;
+  });
+
+  const content = sections.join(separator);
+  downloadFile(content, filename, 'text/plain');
+};
+
+export const exportGifAsWebm = async (
+  frames: GifFrame[],
+  params: ConvertParams,
+  fps: number,
+  filename: string = 'ascii-animation.webm'
+): Promise<void> => {
+  const validFrames = frames.filter((f) => f.asciiResult);
+  if (validFrames.length === 0) return;
+
+  const firstCanvas = renderAsciiToCanvas(validFrames[0].asciiResult!, params);
+  const canvas = document.createElement('canvas');
+  canvas.width = firstCanvas.width;
+  canvas.height = firstCanvas.height;
+  const ctx = canvas.getContext('2d')!;
+
+  const stream = canvas.captureStream(fps);
+  const mediaRecorder = new MediaRecorder(stream, {
+    mimeType: 'video/webm;codecs=vp9',
+  });
+
+  const chunks: Blob[] = [];
+  mediaRecorder.ondataavailable = (e) => {
+    if (e.data.size > 0) chunks.push(e.data);
+  };
+
+  const stopped = new Promise<void>((resolve) => {
+    mediaRecorder.onstop = () => resolve();
+  });
+
+  mediaRecorder.start();
+
+  const interval = 1000 / Math.max(1, fps);
+  for (let i = 0; i < validFrames.length; i++) {
+    const frameCanvas = renderAsciiToCanvas(validFrames[i].asciiResult!, params);
+    ctx.drawImage(frameCanvas, 0, 0);
+    await new Promise((r) => setTimeout(r, interval));
+  }
+
+  mediaRecorder.stop();
+  await stopped;
+
+  const blob = new Blob(chunks, { type: 'video/webm' });
+  downloadFile(blob, filename, 'video/webm');
+};
+
