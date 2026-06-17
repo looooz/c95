@@ -22,14 +22,14 @@ export const AsciiPreview = ({ result, params, isConverting, originalImage }: As
     const lines = result.ascii.split('\n');
 
     return lines.map((line, y) => (
-      <div key={y} className="whitespace-pre leading-[1.2]">
+      <div key={y} className="whitespace-pre leading-[1.2]" style={{ userSelect: 'text', WebkitUserSelect: 'text' }}>
         {line.split('').map((char, x) => {
           const color = result.colors[y]?.[x] || '#00ff88';
           if (char === ' ') {
-            return <span key={x}>&nbsp;</span>;
+            return <span key={x} style={{ userSelect: 'text', WebkitUserSelect: 'text' }}>&nbsp;</span>;
           }
           return (
-            <span key={x} style={{ color }}>
+            <span key={x} style={{ color, userSelect: 'text', WebkitUserSelect: 'text' }}>
               {char}
             </span>
           );
@@ -132,12 +132,14 @@ export const AsciiPreview = ({ result, params, isConverting, originalImage }: As
           </div>
         ) : result ? (
           <div
-            className="font-mono text-xs select-all relative z-10"
+            className="font-mono text-xs select-all ascii-content"
             style={{
               transform: `scale(${zoom})`,
               transformOrigin: 'top left',
               lineHeight: '1.2',
               letterSpacing: '0',
+              userSelect: 'text',
+              WebkitUserSelect: 'text',
             }}
           >
             {renderedAscii}
@@ -159,9 +161,9 @@ export const AsciiPreview = ({ result, params, isConverting, originalImage }: As
         )}
       </div>
 
-      <div className="absolute inset-0 pointer-events-none overflow-hidden z-0">
-        <div className="absolute inset-0 bg-[linear-gradient(rgba(0,255,136,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(0,255,136,0.03)_1px,transparent_1px)] bg-[length:4px_4px]"></div>
-        <div className="absolute inset-0 animate-scanline bg-gradient-to-b from-transparent via-terminal-text/5 to-transparent h-1/2"></div>
+      <div className="absolute inset-0 pointer-events-none overflow-hidden z-0 select-none">
+        <div className="absolute inset-0 bg-[linear-gradient(rgba(0,255,136,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(0,255,136,0.03)_1px,transparent_1px)] bg-[length:4px_4px] select-none"></div>
+        <div className="absolute inset-0 animate-scanline bg-gradient-to-b from-transparent via-terminal-text/5 to-transparent h-1/2 select-none"></div>
       </div>
     </div>
   );

@@ -10,14 +10,14 @@ export default {
     extend: {
       colors: {
         terminal: {
-          bg: '#0a0a0f',
-          panel: '#12121a',
-          border: '#1e1e2e',
-          text: '#00ff88',
-          textDim: '#00cc6a',
-          accent: '#ffb000',
-          purple: '#a855f7',
-          cyan: '#06b6d4',
+          bg: 'var(--color-bg)',
+          panel: 'var(--color-panel)',
+          border: 'var(--color-border)',
+          text: 'var(--color-text)',
+          textDim: 'var(--color-text-dim)',
+          accent: 'var(--color-accent)',
+          purple: 'var(--color-purple)',
+          cyan: 'var(--color-cyan)',
         }
       },
       fontFamily: {
@@ -31,8 +31,8 @@ export default {
       },
       keyframes: {
         'pulse-glow': {
-          '0%, 100%': { boxShadow: '0 0 5px #00ff88, 0 0 10px #00ff88' },
-          '50%': { boxShadow: '0 0 20px #00ff88, 0 0 30px #00ff88' },
+          '0%, 100%': { boxShadow: '0 0 5px var(--color-text), 0 0 10px var(--color-text)' },
+          '50%': { boxShadow: '0 0 20px var(--color-text), 0 0 30px var(--color-text)' },
         },
         'scanline': {
           '0%': { transform: 'translateY(-100%)' },
