@@ -39,8 +39,8 @@ export const AsciiPreview = ({ result, params, isConverting, originalImage }: As
   }, [result]);
 
   return (
-    <div className="h-full flex flex-col">
-      <div className="flex items-center justify-between p-3 border-b border-terminal-border bg-terminal-panel">
+    <div className="h-full flex flex-col relative">
+      <div className="flex-shrink-0 flex items-center justify-between p-3 border-b border-terminal-border bg-terminal-panel relative z-20">
         <div className="flex items-center gap-2">
           <Eye className="w-5 h-5 text-terminal-text" />
           <h2 className="text-sm font-semibold text-terminal-text font-mono">
@@ -62,10 +62,10 @@ export const AsciiPreview = ({ result, params, isConverting, originalImage }: As
             </div>
           )}
 
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 relative z-20">
             <button
               onClick={handleZoomOut}
-              className="w-7 h-7 rounded flex items-center justify-center text-terminal-text/70 hover:text-terminal-text hover:bg-terminal-bg transition-all"
+              className="w-7 h-7 rounded flex items-center justify-center text-terminal-text/70 hover:text-terminal-text hover:bg-terminal-bg transition-all relative z-20"
               aria-label="缩小"
             >
               <ZoomOut className="w-4 h-4" />
@@ -75,24 +75,24 @@ export const AsciiPreview = ({ result, params, isConverting, originalImage }: As
             </span>
             <button
               onClick={handleZoomIn}
-              className="w-7 h-7 rounded flex items-center justify-center text-terminal-text/70 hover:text-terminal-text hover:bg-terminal-bg transition-all"
+              className="w-7 h-7 rounded flex items-center justify-center text-terminal-text/70 hover:text-terminal-text hover:bg-terminal-bg transition-all relative z-20"
               aria-label="放大"
             >
               <ZoomIn className="w-4 h-4" />
             </button>
             <button
               onClick={handleZoomReset}
-              className="w-7 h-7 rounded flex items-center justify-center text-terminal-text/70 hover:text-terminal-text hover:bg-terminal-bg transition-all"
+              className="w-7 h-7 rounded flex items-center justify-center text-terminal-text/70 hover:text-terminal-text hover:bg-terminal-bg transition-all relative z-20"
               aria-label="重置缩放"
             >
               <Maximize className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="flex items-center gap-1 rounded bg-terminal-bg border border-terminal-border p-0.5">
+          <div className="flex items-center gap-1 rounded bg-terminal-bg border border-terminal-border p-0.5 relative z-20">
             <button
               onClick={() => setViewMode('ascii')}
-              className={`px-3 py-1 rounded text-xs font-mono transition-all ${
+              className={`px-3 py-1 rounded text-xs font-mono transition-all relative z-20 ${
                 viewMode === 'ascii'
                   ? 'bg-terminal-text/20 text-terminal-text'
                   : 'text-terminal-text/50 hover:text-terminal-text/80'
@@ -103,7 +103,7 @@ export const AsciiPreview = ({ result, params, isConverting, originalImage }: As
             <button
               onClick={() => setViewMode('original')}
               disabled={!originalImage}
-              className={`px-3 py-1 rounded text-xs font-mono transition-all ${
+              className={`px-3 py-1 rounded text-xs font-mono transition-all relative z-20 ${
                 viewMode === 'original'
                   ? 'bg-terminal-text/20 text-terminal-text'
                   : 'text-terminal-text/50 hover:text-terminal-text/80 disabled:opacity-30 disabled:cursor-not-allowed'
@@ -132,7 +132,7 @@ export const AsciiPreview = ({ result, params, isConverting, originalImage }: As
           </div>
         ) : result ? (
           <div
-            className="font-mono text-xs select-all"
+            className="font-mono text-xs select-all relative z-10"
             style={{
               transform: `scale(${zoom})`,
               transformOrigin: 'top left',
@@ -144,14 +144,14 @@ export const AsciiPreview = ({ result, params, isConverting, originalImage }: As
           </div>
         ) : (
           <div className="h-full flex flex-col items-center justify-center gap-4 text-terminal-text/30">
-            <div className="text-6xl font-mono">
+            <div className="text-4xl font-mono">
               <pre>{`
-   █████╗ ███████╗ ██████╗██╗██╗
-  ██╔══██╗██╔════╝██╔════╝██║██║
-  ███████║███████╗██║     ██║██║
-  ██╔══██║╚════██║██║     ██║██║
-  ██║  ██║███████║╚██████╗██║██║
-  ╚═╝  ╚═╝╚══════╝ ╚═════╝╚═╝╚═╝
+  █████╗ ███████╗ ██████╗██╗██╗
+ ██╔══██╗██╔════╝██╔════╝██║██║
+ ███████║███████╗██║     ██║██║
+ ██╔══██║╚════██║██║     ██║██║
+ ██║  ██║███████║╚██████╗██║██║
+ ╚═╝  ╚═╝╚══════╝ ╚═════╝╚═╝╚═╝
               `}</pre>
             </div>
             <p className="font-mono text-sm">&gt; 上传图片开始转换</p>
@@ -159,7 +159,7 @@ export const AsciiPreview = ({ result, params, isConverting, originalImage }: As
         )}
       </div>
 
-      <div className="absolute inset-0 pointer-events-none overflow-hidden">
+      <div className="absolute inset-0 pointer-events-none overflow-hidden z-0">
         <div className="absolute inset-0 bg-[linear-gradient(rgba(0,255,136,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(0,255,136,0.03)_1px,transparent_1px)] bg-[length:4px_4px]"></div>
         <div className="absolute inset-0 animate-scanline bg-gradient-to-b from-transparent via-terminal-text/5 to-transparent h-1/2"></div>
       </div>

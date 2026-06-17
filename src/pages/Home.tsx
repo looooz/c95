@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Header } from '@/components/Header';
 import { ImageUploader } from '@/components/ImageUploader';
 import { ControlPanel } from '@/components/ControlPanel';
@@ -22,53 +22,122 @@ const DEFAULT_PARAMS: ConvertParams = {
 
 export const Home = () => {
   const [params, setParams] = useState<ConvertParams>(DEFAULT_PARAMS);
-  const [lastSavedId, setLastSavedId] = useState<string | null>(null);
+  const loadingFromHistoryRef = useRef(false);
+  const isConvertingRef = useRef(false);
+  const lastImageDataUrlRef = useRef<string | null>(null);
+  const lastParamsHashRef = useRef<string | null>(null);
+  const lastSavedImageDataUrlRef = useRef<string | null>(null);
 
-  const uploadHook = useImageUpload();
-  const converterHook = useAsciiConverter();
-  const historyHook = useHistory();
+  const {
+    image,
+    isDragging,
+    error,
+    handleDrop,
+    handleDragOver,
+    handleDragLeave,
+    handleFileInput,
+    clearImage,
+    setImage,
+  } = useImageUpload();
+
+  const {
+    result,
+    isConverting,
+    convert,
+    clearResult,
+    setResult,
+  } = useAsciiConverter();
+
+  const {
+    history,
+    addToHistory,
+    removeFromHistory,
+    clearHistory,
+  } = useHistory();
+
+  const paramsRef = useRef(params);
+  paramsRef.current = params;
+
+  const getParamsHash = (p: ConvertParams): string => {
+    return `${p.charsetType}-${p.customCharset}-${p.width}-${p.contrast}-${p.invert}-${p.colorMode}`;
+  };
 
   const handleConvert = useCallback(
-    async (image: UploadedImage, convertParams: ConvertParams) => {
-      const result = await converterHook.convert(image, convertParams);
-      if (result) {
-        const id = await historyHook.addToHistory(image, convertParams, result);
-        setLastSavedId(id);
+    async (img: UploadedImage, convertParams: ConvertParams) => {
+      if (isConvertingRef.current) return;
+      isConvertingRef.current = true;
+
+      try {
+        const res = await convert(img, convertParams);
+        if (res) {
+          const isNewImage = img.dataUrl !== lastSavedImageDataUrlRef.current;
+          if (isNewImage) {
+            await addToHistory(img, convertParams, res);
+            lastSavedImageDataUrlRef.current = img.dataUrl;
+          }
+        }
+      } finally {
+        isConvertingRef.current = false;
       }
     },
-    [converterHook, historyHook]
+    [convert, addToHistory]
   );
 
   useEffect(() => {
-    if (uploadHook.image) {
-      const debounce = setTimeout(() => {
-        handleConvert(uploadHook.image!, params);
-      }, 150);
-      return () => clearTimeout(debounce);
-    } else {
-      converterHook.clearResult();
+    if (loadingFromHistoryRef.current) {
+      loadingFromHistoryRef.current = false;
+      lastImageDataUrlRef.current = image?.dataUrl || null;
+      lastParamsHashRef.current = image ? getParamsHash(params) : null;
+      return;
     }
-  }, [uploadHook.image, params, handleConvert, converterHook]);
 
-  const handleLoadHistory = (item: HistoryItem) => {
+    if (!image) {
+      clearResult();
+      lastImageDataUrlRef.current = null;
+      lastParamsHashRef.current = null;
+      lastSavedImageDataUrlRef.current = null;
+      return;
+    }
+
+    const imageChanged = image.dataUrl !== lastImageDataUrlRef.current;
+    const paramsChanged = getParamsHash(params) !== lastParamsHashRef.current;
+
+    if (!imageChanged && !paramsChanged) {
+      return;
+    }
+
+    lastImageDataUrlRef.current = image.dataUrl;
+    lastParamsHashRef.current = getParamsHash(params);
+
+    const debounce = setTimeout(() => {
+      handleConvert(image, params);
+    }, 200);
+
+    return () => clearTimeout(debounce);
+  }, [image, params, clearResult, handleConvert]);
+
+  const handleLoadHistory = useCallback((item: HistoryItem) => {
+    loadingFromHistoryRef.current = true;
     const img = new Image();
     img.onload = () => {
-      uploadHook.setImage({
+      const restoredImage: UploadedImage = {
         dataUrl: item.imageData,
         file: new File([], 'restored.png', { type: 'image/png' }),
         width: img.width,
         height: img.height,
-      });
+      };
+      setImage(restoredImage);
       setParams(item.params);
-      converterHook.setResult(item.result);
+      setResult(item.result);
+      lastSavedImageDataUrlRef.current = item.imageData;
     };
     img.src = item.imageData;
-  };
+  }, [setImage, setResult]);
 
-  const handleClearImage = () => {
-    uploadHook.clearImage();
-    converterHook.clearResult();
-  };
+  const handleClearImage = useCallback(() => {
+    clearImage();
+    clearResult();
+  }, [clearImage, clearResult]);
 
   return (
     <div className="min-h-screen bg-terminal-bg text-terminal-text">
@@ -79,13 +148,13 @@ export const Home = () => {
           <div className="col-span-3 flex flex-col gap-4 overflow-y-auto pr-2">
             <div className="p-4 rounded-lg border border-terminal-border bg-terminal-panel">
               <ImageUploader
-                image={uploadHook.image}
-                isDragging={uploadHook.isDragging}
-                error={uploadHook.error}
-                onDrop={uploadHook.handleDrop}
-                onDragOver={uploadHook.handleDragOver}
-                onDragLeave={uploadHook.handleDragLeave}
-                onFileInput={uploadHook.handleFileInput}
+                image={image}
+                isDragging={isDragging}
+                error={error}
+                onDrop={handleDrop}
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onFileInput={handleFileInput}
                 onClear={handleClearImage}
               />
             </div>
@@ -94,34 +163,34 @@ export const Home = () => {
               <ControlPanel
                 params={params}
                 onChange={setParams}
-                disabled={!uploadHook.image || converterHook.isConverting}
+                disabled={!image || isConverting}
               />
             </div>
 
             <div className="p-4 rounded-lg border border-terminal-border bg-terminal-panel">
               <ExportPanel
-                result={converterHook.result}
+                result={result}
                 params={params}
-                disabled={converterHook.isConverting}
+                disabled={isConverting}
               />
             </div>
           </div>
 
-          <div className="col-span-6 rounded-lg border border-terminal-border bg-terminal-panel overflow-hidden relative">
+          <div className="col-span-6 rounded-lg border border-terminal-border bg-terminal-panel overflow-hidden">
             <AsciiPreview
-              result={converterHook.result}
+              result={result}
               params={params}
-              isConverting={converterHook.isConverting}
-              originalImage={uploadHook.image?.dataUrl}
+              isConverting={isConverting}
+              originalImage={image?.dataUrl}
             />
           </div>
 
           <div className="col-span-3 rounded-lg border border-terminal-border bg-terminal-panel overflow-hidden">
             <HistoryPanel
-              history={historyHook.history}
+              history={history}
               onLoad={handleLoadHistory}
-              onRemove={historyHook.removeFromHistory}
-              onClear={historyHook.clearHistory}
+              onRemove={removeFromHistory}
+              onClear={clearHistory}
             />
           </div>
         </div>

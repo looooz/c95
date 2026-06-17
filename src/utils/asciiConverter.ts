@@ -8,10 +8,10 @@ export const convertImageToAscii = (
   const { width, height, data } = imageData;
   const outputWidth = params.width;
   const aspectRatio = 0.5;
-  const outputHeight = Math.floor((height / width) * outputWidth * aspectRatio);
+  const outputHeight = Math.max(1, Math.floor((height / Math.max(1, width)) * outputWidth * aspectRatio));
 
-  const stepX = Math.floor(width / outputWidth);
-  const stepY = Math.floor(height / outputHeight);
+  const stepX = Math.max(1, Math.floor(width / outputWidth));
+  const stepY = Math.max(1, Math.floor(height / outputHeight));
 
   const charset = getCharsetByType(params.charsetType, params.customCharset);
   const charsetLength = charset.length;

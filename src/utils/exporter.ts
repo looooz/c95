@@ -1,5 +1,16 @@
 import type { ConvertResult, ConvertParams } from '@/types';
 
+const escapeHtml = (char: string): string => {
+  switch (char) {
+    case '&': return '&amp;';
+    case '<': return '&lt;';
+    case '>': return '&gt;';
+    case '"': return '&quot;';
+    case "'": return '&#39;';
+    default: return char;
+  }
+};
+
 const downloadFile = (content: string | Blob, filename: string, mimeType: string) => {
   let blob: Blob;
   if (typeof content === 'string') {
@@ -28,7 +39,7 @@ export const exportAsHtml = (
 ) => {
   const lines = result.ascii.split('\n');
   const bgColor = params.invert ? '#ffffff' : '#0a0a0f';
-  const defaultColor = params.colorMode === 'bw' 
+  const defaultColor = params.colorMode === 'bw'
     ? (params.invert ? '#000000' : '#ffffff')
     : '#00ff88';
 
@@ -41,7 +52,7 @@ export const exportAsHtml = (
       if (char === ' ') {
         lineContent += '&nbsp;';
       } else {
-        lineContent += `<span style="color:${color}">${char}</span>`;
+        lineContent += `<span style="color:${color}">${escapeHtml(char)}</span>`;
       }
     }
     bodyContent += `<div>${lineContent}</div>`;
@@ -95,15 +106,15 @@ export const exportAsPng = (
     const padding = 20;
 
     const lines = result.ascii.split('\n');
-    const maxWidth = Math.max(...lines.map((l) => l.length));
+    const maxWidth = lines.length > 0 ? Math.max(...lines.map((l) => l.length), 1) : 1;
 
-    canvas.width = maxWidth * charWidth + padding * 2;
-    canvas.height = lines.length * lineHeight + padding * 2;
+    canvas.width = Math.max(1, Math.floor(maxWidth * charWidth + padding * 2));
+    canvas.height = Math.max(1, Math.floor(lines.length * lineHeight + padding * 2));
 
     ctx.fillStyle = params.invert ? '#ffffff' : '#0a0a0f';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    ctx.font = `${fontSize}px 'JetBrains Mono', 'Fira Code', Consolas, monospace`;
+    ctx.font = `${fontSize}px Consolas, monospace`;
     ctx.textBaseline = 'top';
 
     const defaultColor = params.colorMode === 'bw'
@@ -114,7 +125,7 @@ export const exportAsPng = (
       for (let x = 0; x < lines[y].length; x++) {
         const char = lines[y][x];
         if (char === ' ') continue;
-        
+
         const color = result.colors[y]?.[x] || defaultColor;
         ctx.fillStyle = color;
         ctx.fillText(
